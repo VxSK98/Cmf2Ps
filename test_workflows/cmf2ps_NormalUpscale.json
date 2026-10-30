@@ -1,0 +1,771 @@
+{
+  "id": "b24b9157-b108-46eb-86d3-16035f4fb364",
+  "revision": 0,
+  "last_node_id": 114,
+  "last_link_id": 148,
+  "nodes": [
+    {
+      "id": 2,
+      "type": "CMF2PS_LoadImage",
+      "pos": [
+        -198.72630303623976,
+        1183.5142175832061
+      ],
+      "size": [
+        225,
+        191.328125
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "links": [
+            119,
+            146
+          ]
+        },
+        {
+          "name": "mask",
+          "type": "MASK",
+          "links": null
+        },
+        {
+          "name": "width8",
+          "type": "INT",
+          "links": [
+            123
+          ]
+        },
+        {
+          "name": "height8",
+          "type": "INT",
+          "links": [
+            124
+          ]
+        },
+        {
+          "name": "width",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "name": "height",
+          "type": "INT",
+          "links": null
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "CMF2PS_LoadImage"
+      },
+      "widgets_values": []
+    },
+    {
+      "id": 7,
+      "type": "UpscaleModelLoader",
+      "pos": [
+        576.8683702866384,
+        1766.7438729640671
+      ],
+      "size": [
+        315,
+        107.3125
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "UPSCALE_MODEL",
+          "type": "UPSCALE_MODEL",
+          "slot_index": 0,
+          "links": [
+            9
+          ]
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.3.41",
+        "Node name for S&R": "UpscaleModelLoader",
+        "models": [
+          {
+            "name": "RealESRGAN_x4plus.pth",
+            "url": "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.1.0/RealESRGAN_x4plus.pth",
+            "directory": "upscale_models"
+          }
+        ]
+      },
+      "widgets_values": [
+        "4x-Normal-RG0.pth"
+      ]
+    },
+    {
+      "id": 9,
+      "type": "ImageUpscaleWithModel",
+      "pos": [
+        1264.446138748292,
+        1477.1924601682426
+      ],
+      "size": [
+        369.125,
+        71.328125
+      ],
+      "flags": {},
+      "order": 8,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "upscale_model",
+          "type": "UPSCALE_MODEL",
+          "link": 9
+        },
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "link": 126
+        }
+      ],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "slot_index": 0,
+          "links": [
+            116
+          ]
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.3.41",
+        "Node name for S&R": "ImageUpscaleWithModel"
+      },
+      "widgets_values": []
+    },
+    {
+      "id": 97,
+      "type": "ImageScaleBy",
+      "pos": [
+        1759.7929873387523,
+        1475.601465622619
+      ],
+      "size": [
+        300.1875,
+        111.328125
+      ],
+      "flags": {},
+      "order": 9,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "link": 116
+        }
+      ],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            128
+          ]
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.28.0",
+        "Node name for S&R": "ImageScaleBy"
+      },
+      "widgets_values": [
+        "bilinear",
+        0.5
+      ]
+    },
+    {
+      "id": 98,
+      "type": "ChannelUnpacker",
+      "pos": [
+        547.6707464700223,
+        957.2543553359711
+      ],
+      "size": [
+        270,
+        151.328125
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "packed",
+          "type": "IMAGE",
+          "link": 119
+        }
+      ],
+      "outputs": [
+        {
+          "name": "red",
+          "type": "IMAGE",
+          "links": [
+            120
+          ]
+        },
+        {
+          "name": "green",
+          "type": "IMAGE",
+          "links": [
+            121
+          ]
+        },
+        {
+          "name": "blue",
+          "type": "IMAGE",
+          "links": []
+        }
+      ],
+      "properties": {
+        "cnr_id": "texturealchemy",
+        "ver": "1.5.0",
+        "Node name for S&R": "ChannelUnpacker"
+      },
+      "widgets_values": [
+        "all"
+      ]
+    },
+    {
+      "id": 99,
+      "type": "ChannelPacker",
+      "pos": [
+        916.593189428245,
+        991.5063251850088
+      ],
+      "size": [
+        270,
+        151.328125
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "red_channel",
+          "type": "IMAGE",
+          "link": 120
+        },
+        {
+          "name": "green_channel",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": 121
+        },
+        {
+          "name": "blue_channel",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": 125
+        }
+      ],
+      "outputs": [
+        {
+          "name": "packed",
+          "type": "IMAGE",
+          "links": [
+            126
+          ]
+        }
+      ],
+      "properties": {
+        "cnr_id": "texturealchemy",
+        "ver": "1.5.0",
+        "Node name for S&R": "ChannelPacker"
+      },
+      "widgets_values": [
+        "custom"
+      ]
+    },
+    {
+      "id": 100,
+      "type": "ColorImage",
+      "pos": [
+        575.4705903261203,
+        1262.527468308212
+      ],
+      "size": [
+        270,
+        291.328125
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "width",
+          "type": "INT",
+          "widget": {
+            "name": "width"
+          },
+          "link": 123
+        },
+        {
+          "name": "height",
+          "type": "INT",
+          "widget": {
+            "name": "height"
+          },
+          "link": 124
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "links": [
+            125
+          ]
+        }
+      ],
+      "properties": {
+        "cnr_id": "texturealchemy",
+        "ver": "1.5.0",
+        "Node name for S&R": "ColorImage"
+      },
+      "widgets_values": [
+        4096,
+        4096,
+        "#000000",
+        1,
+        1,
+        null,
+        null
+      ]
+    },
+    {
+      "id": 102,
+      "type": "NormalizeNormals",
+      "pos": [
+        2301.526117594306,
+        1465.207372709659
+      ],
+      "size": [
+        270,
+        103.328125
+      ],
+      "flags": {},
+      "order": 10,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "link": 128
+        }
+      ],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            138
+          ]
+        }
+      ],
+      "properties": {
+        "aux_id": "lilquail/ComfyUI-Leputen-Utils",
+        "ver": "3b630b3ba3d6d4d180a4777531a47db026587119",
+        "Node name for S&R": "NormalizeNormals"
+      },
+      "widgets_values": [
+        "Recalculate (0-1 Range)"
+      ]
+    },
+    {
+      "id": 105,
+      "type": "ImageScaleBy",
+      "pos": [
+        1358.777680488134,
+        1141.3928317473792
+      ],
+      "size": [
+        300.1875,
+        111.328125
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "link": 146
+        }
+      ],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            134
+          ]
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.28.0",
+        "Node name for S&R": "ImageScaleBy"
+      },
+      "widgets_values": [
+        "bicubic",
+        2
+      ]
+    },
+    {
+      "id": 107,
+      "type": "ChannelPacker",
+      "pos": [
+        2338.5259441513476,
+        1132.6811129263892
+      ],
+      "size": [
+        270,
+        151.328125
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "red_channel",
+          "type": "IMAGE",
+          "link": 135
+        },
+        {
+          "name": "green_channel",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": 136
+        },
+        {
+          "name": "blue_channel",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": 147
+        }
+      ],
+      "outputs": [
+        {
+          "name": "packed",
+          "type": "IMAGE",
+          "links": [
+            139
+          ]
+        }
+      ],
+      "properties": {
+        "cnr_id": "texturealchemy",
+        "ver": "1.5.0",
+        "Node name for S&R": "ChannelPacker"
+      },
+      "widgets_values": [
+        "custom"
+      ]
+    },
+    {
+      "id": 108,
+      "type": "ChannelUnpacker",
+      "pos": [
+        1743.2153847834875,
+        1160.6737542147375
+      ],
+      "size": [
+        270,
+        151.328125
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "packed",
+          "type": "IMAGE",
+          "link": 134
+        }
+      ],
+      "outputs": [
+        {
+          "name": "red",
+          "type": "IMAGE",
+          "links": [
+            135
+          ]
+        },
+        {
+          "name": "green",
+          "type": "IMAGE",
+          "links": [
+            136
+          ]
+        },
+        {
+          "name": "blue",
+          "type": "IMAGE",
+          "links": [
+            147
+          ]
+        }
+      ],
+      "properties": {
+        "cnr_id": "texturealchemy",
+        "ver": "1.5.0",
+        "Node name for S&R": "ChannelUnpacker"
+      },
+      "widgets_values": [
+        "all"
+      ]
+    },
+    {
+      "id": 111,
+      "type": "BlendModeUtility",
+      "pos": [
+        2912.272898730239,
+        1474.568068514956
+      ],
+      "size": [
+        270,
+        183.328125
+      ],
+      "flags": {},
+      "order": 11,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "base",
+          "type": "IMAGE",
+          "link": 138
+        },
+        {
+          "name": "blend",
+          "type": "IMAGE",
+          "link": 139
+        },
+        {
+          "name": "mask",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "result",
+          "type": "IMAGE",
+          "links": [
+            144
+          ]
+        }
+      ],
+      "properties": {
+        "cnr_id": "texturealchemy",
+        "ver": "1.5.0",
+        "Node name for S&R": "BlendModeUtility"
+      },
+      "widgets_values": [
+        "normal",
+        0.5
+      ]
+    },
+    {
+      "id": 113,
+      "type": "CMF2PS_SendToPhotoshop",
+      "pos": [
+        3386.5177040337844,
+        1475.1254843338472
+      ],
+      "size": [
+        314.375,
+        339.328125
+      ],
+      "flags": {},
+      "order": 12,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 144
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "CMF2PS_SendToPhotoshop"
+      },
+      "widgets_values": [
+        "normal"
+      ]
+    }
+  ],
+  "links": [
+    [
+      9,
+      7,
+      0,
+      9,
+      0,
+      "UPSCALE_MODEL"
+    ],
+    [
+      116,
+      9,
+      0,
+      97,
+      0,
+      "IMAGE"
+    ],
+    [
+      119,
+      2,
+      0,
+      98,
+      0,
+      "IMAGE"
+    ],
+    [
+      120,
+      98,
+      0,
+      99,
+      0,
+      "IMAGE"
+    ],
+    [
+      121,
+      98,
+      1,
+      99,
+      1,
+      "IMAGE"
+    ],
+    [
+      123,
+      2,
+      2,
+      100,
+      0,
+      "INT"
+    ],
+    [
+      124,
+      2,
+      3,
+      100,
+      1,
+      "INT"
+    ],
+    [
+      125,
+      100,
+      0,
+      99,
+      2,
+      "IMAGE"
+    ],
+    [
+      126,
+      99,
+      0,
+      9,
+      1,
+      "IMAGE"
+    ],
+    [
+      128,
+      97,
+      0,
+      102,
+      0,
+      "IMAGE"
+    ],
+    [
+      134,
+      105,
+      0,
+      108,
+      0,
+      "IMAGE"
+    ],
+    [
+      135,
+      108,
+      0,
+      107,
+      0,
+      "IMAGE"
+    ],
+    [
+      136,
+      108,
+      1,
+      107,
+      1,
+      "IMAGE"
+    ],
+    [
+      138,
+      102,
+      0,
+      111,
+      0,
+      "IMAGE"
+    ],
+    [
+      139,
+      107,
+      0,
+      111,
+      1,
+      "IMAGE"
+    ],
+    [
+      144,
+      111,
+      0,
+      113,
+      0,
+      "IMAGE"
+    ],
+    [
+      146,
+      2,
+      0,
+      105,
+      0,
+      "IMAGE"
+    ],
+    [
+      147,
+      108,
+      2,
+      107,
+      2,
+      "IMAGE"
+    ]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.4503533023928912,
+      "offset": [
+        -1181.336803676063,
+        -821.0560170388881
+      ]
+    },
+    "frontendVersion": "1.45.21"
+  },
+  "version": 0.4
+}
