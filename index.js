@@ -1117,6 +1117,7 @@ async function applySelectedPreview() {
   if (selectedPreviewIndex < 0) return;
   await runAsSingleHistoryState("CMF2PS Apply Preview", async () => {
     const p1 = perfStart("imageMask");
+    const p5 = perfStart("placePreviewItem общее время");
     await deleteLayerIfExistsInCurrentModal("cmf2ps_preview");
     const item = previewItems[selectedPreviewIndex];
 
@@ -1169,6 +1170,7 @@ async function applySelectedPreview() {
     const p4 = perfStart("применить маску");
     await applyMaskInCurrentModal();
     perfEnd(p4);
+    perfEnd(p5);
   });
 }
 
@@ -1194,6 +1196,7 @@ async function addPreviewLayer() {
   await runAsSingleHistoryState("CMF2PS Preview", async () => {
     await deleteLayerIfExistsInCurrentModal("cmf2ps_preview");
     const p1 = perfStart("imageMask");
+    const p5 = perfStart("placePreviewItem общее время");
     let item = previewItems[selectedPreviewIndex];
     if (firstRender == true) {
       item = previewItems[0];
@@ -1244,6 +1247,7 @@ async function addPreviewLayer() {
     const p4 = perfStart("применить маску");
     await applyMaskInCurrentModal();
     perfEnd(p4);
+    perfEnd(p5);
   });
 }
 
