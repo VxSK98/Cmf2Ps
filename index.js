@@ -1,4 +1,4 @@
-const { app, core, action, constants } = require("photoshop");
+const { app, core, action, constants, imaging } = require("photoshop");
 const { storage, shell } = require("uxp");
 const fs = storage.localFileSystem;
 const formats = storage.formats;
@@ -23,6 +23,11 @@ let comfyRefFolder = "";
 let wsInit = false; // При первом запусе
 
 let imageMask;
+// Растёт при каждом новом snapshot_mask.png, чтобы сбросить кеш выделений превью.
+let imageMaskVersion = 0;
+// Выделения маски превью храним в памяти плагина, а не в документе:
+// так при переключении превью не нужно заново импортировать слой маски.
+let previewMaskCache = null;
 
 let previewItems = [];
 let refItems = [];
@@ -1102,6 +1107,7 @@ async function getSelectionBounds() {
 
 async function clearPreviewUI() {
   clearPreview();
+  previewMaskCache = null;
   await deleteLayerIfExists("cmf2ps_preview");
   firstRender = true;
 }
@@ -1116,61 +1122,9 @@ document
 async function applySelectedPreview() {
   if (selectedPreviewIndex < 0) return;
   await runAsSingleHistoryState("CMF2PS Apply Preview", async () => {
-    const p1 = perfStart("imageMask");
-    const p5 = perfStart("placePreviewItem общее время");
     await deleteLayerIfExistsInCurrentModal("cmf2ps_preview");
     const item = previewItems[selectedPreviewIndex];
-
-    const imageMaskBase64 = await entryToBase64(imageMask);
-    const imageMaskBytes = await base64ToUint8Array(imageMaskBase64);
-    perfEnd(p1);
-    const p2 = perfStart("импорт маски");
-    await require("photoshop").action.batchPlay(commandsSetRGB, {}); // Переключение на rgb чинит некоторые глюки при inpaintmask
-    // Если выделить весь кадр перед импортом маски, то она автоматом станет в центр и не нужно будет сдвигать слой
-    await require("photoshop").core.executeAsModal(selectAll, {
-      commandName: "Action Commands",
-    });
-    await openImgInPS(imageMaskBytes, item.filename + "_mask");
-    // await resetTransform();
-    // await centerActiveLayer();
-
-    // await require("photoshop").core.executeAsModal(qSelectMask, {
-    //   commandName: "qSelectMask",
-    // });
-
-    // await require("photoshop").action.batchPlay(commandMaskFix, {});
-    // await selectMask();
-
-    await require("photoshop").action.batchPlay(commandQSelectMask, {});
-
-    perfEnd(p2);
-    const p3 = perfStart("импорт bitmap");
-    const imageOutputBytes = base64ToUint8Array(item.data);
-    await openImgInPS2(
-      imageOutputBytes,
-      item.filename,
-      item.width,
-      item.height,
-    );
-    if (
-      snapshotSize.width == item.width &&
-      snapshotSize.height == item.height
-    ) {
-      await resetTransform();
-    }
-    // if (
-    //   snapshotSize.width != item.width &&
-    //   snapshotSize.height != item.height
-    // ) {
-    //   await correntResize(item.width, item.height);
-    // } else {
-    //   await resetTransform();
-    // }
-    perfEnd(p3);
-    const p4 = perfStart("применить маску");
-    await applyMaskInCurrentModal();
-    perfEnd(p4);
-    perfEnd(p5);
+    await placePreviewItem(item, item.filename);
   });
 }
 
@@ -1195,67 +1149,166 @@ async function addPreviewLayer() {
   if (selectedPreviewIndex < 0) return;
   await runAsSingleHistoryState("CMF2PS Preview", async () => {
     await deleteLayerIfExistsInCurrentModal("cmf2ps_preview");
-    const p1 = perfStart("imageMask");
-    const p5 = perfStart("placePreviewItem общее время");
     let item = previewItems[selectedPreviewIndex];
     if (firstRender == true) {
       item = previewItems[0];
     }
     firstRender = false;
-    const imageMaskBase64 = await entryToBase64(imageMask);
-    const imageMaskBytes = await base64ToUint8Array(imageMaskBase64);
-    perfEnd(p1);
-    const p2 = perfStart("импорт маски");
-    await require("photoshop").action.batchPlay(commandsSetRGB, {}); // Переключение на rgb чинит некоторые глюки при inpaintmask
-
-    await require("photoshop").core.executeAsModal(selectAll, {
-      commandName: "Action Commands",
-    });
-
-    await openImgInPS(imageMaskBytes, "cmf2ps_preview_mask");
-    // await resetTransform();
-    // await centerActiveLayer();
-
-    // await require("photoshop").core.executeAsModal(qSelectMask, {
-    //   commandName: "qSelectMask",
-    // });
-
-    // const p2b = perfStart("maskFix");
-    // await require("photoshop").action.batchPlay(commandMaskFix, {});
-    // perfEnd(p2b);
-    // await selectMask();
-
-    await require("photoshop").action.batchPlay(commandQSelectMask, {});
-
-    perfEnd(p2);
-    const p3 = perfStart("импорт bitmap");
-    const imageOutputBytes = base64ToUint8Array(item.data);
-    // await openImgInPS(imageMaskBytes, "cmf2ps_preview.png");
-    await openImgInPS2(
-      imageOutputBytes,
-      "cmf2ps_preview.png",
-      item.width,
-      item.height,
-    );
-    if (
-      snapshotSize.width == item.width &&
-      snapshotSize.height == item.height
-    ) {
-      await resetTransform();
-    }
-    perfEnd(p3);
-    const p4 = perfStart("применить маску");
-    await applyMaskInCurrentModal();
-    perfEnd(p4);
-    perfEnd(p5);
+    await placePreviewItem(item, "cmf2ps_preview.png");
   });
 }
 
-async function applyMaskInCurrentModal() {
-  if (bApplyMask == true) {
-    await appendMask_new();
+// Общий конвейер превью/применения. Вызывается внутри executeAsModal.
+// Маска импортируется в документ только один раз на снапшот: её выделения
+// снимаются в память плагина и дальше восстанавливаются через Imaging API.
+// В документе временных данных не остаётся.
+async function placePreviewItem(item, layerName) {
+  const p1 = perfStart("выделение маски");
+  const p5 = perfStart("placePreviewItem общее время");
+  await action.batchPlay(commandsSetRGB, {}); // Переключение на rgb чинит некоторые глюки при inpaintmask
+  let cache = getValidPreviewMaskCache();
+  if (cache) {
+    // Выделение, с которым раньше импортировалась картинка (после commandQSelectMask).
+    await putSelectionFromCache(cache.placeSelection);
   } else {
-    await delTempMask();
+    cache = await buildPreviewMaskCache();
+  }
+  perfEnd(p1);
+
+  const p3 = perfStart("импорт bitmap");
+  // Файл готовится один раз при получении превью (см. addPreviewItem).
+  const file = await item.filePromise;
+  await openImgInPS2(file, item.width, item.height);
+  // placeEvent называет слой по имени файла, а файл у каждого превью свой.
+  app.activeDocument.activeLayers[0].name = layerName.replace(/\.[^.]+$/, "");
+  if (
+    snapshotSize.width == item.width &&
+    snapshotSize.height == item.height
+  ) {
+    const pReset = perfStart("resetTransform");
+    await resetTransform();
+    perfEnd(pReset);
+  }
+  perfEnd(p3);
+
+  if (bApplyMask == true) {
+    const p4 = perfStart("применить маску");
+    // То же выделение, которое appendMask_new брал из маски нижнего слоя.
+    await putSelectionFromCache(cache.maskSelection);
+    await action.batchPlay(commandApplyMask2, {});
+    if (maskBlurValue != 0) {
+      await blurMask(maskBlurValue);
+    }
+    perfEnd(p4);
+  }
+  perfEnd(p5);
+}
+
+function getPreviewMaskCacheKey() {
+  const doc = app.activeDocument;
+  return {
+    maskVersion: imageMaskVersion,
+    docId: doc.id,
+    docWidth: toPx(doc.width),
+    docHeight: toPx(doc.height),
+  };
+}
+
+function getValidPreviewMaskCache() {
+  if (!previewMaskCache) return null;
+  const key = getPreviewMaskCacheKey();
+  const cached = previewMaskCache.key;
+  if (
+    cached.maskVersion === key.maskVersion &&
+    cached.docId === key.docId &&
+    cached.docWidth === key.docWidth &&
+    cached.docHeight === key.docHeight
+  ) {
+    return previewMaskCache;
+  }
+  previewMaskCache = null;
+  return null;
+}
+
+// Старый путь (импорт маски + colorRange), но только один раз на снапшот.
+// Сразу после снятия выделений временный слой маски удаляется.
+async function buildPreviewMaskCache() {
+  const key = getPreviewMaskCacheKey();
+  // Если выделить весь кадр перед импортом маски, то она автоматом станет в центр
+  await selectAll();
+  await placeFileInPS(imageMask);
+  await action.batchPlay(commandQSelectMask, {});
+  const placeSelection = await captureSelection();
+
+  // Шаги commandSelectMaskDownLayer без перехода на нижний слой:
+  // слой маски сейчас активный.
+  await action.batchPlay(commandSelectMaskDownLayer.slice(1), {});
+  const maskCapture = await captureSelection();
+  const maskSelection = isSameSelection(placeSelection, maskCapture)
+    ? placeSelection
+    : maskCapture;
+
+  await action.batchPlay(commandDelLayer, {});
+  await action.batchPlay(commandsSetRGB, {});
+  await putSelectionFromCache(placeSelection);
+
+  previewMaskCache = { key, placeSelection, maskSelection };
+  return previewMaskCache;
+}
+
+async function captureSelection() {
+  const res = await imaging.getSelection({
+    documentID: app.activeDocument.id,
+  });
+  try {
+    const data = await res.imageData.getData();
+    return {
+      // Копия, чтобы данные не зависели от imageData после dispose.
+      data: data.slice(),
+      width: res.imageData.width,
+      height: res.imageData.height,
+      left: res.sourceBounds.left,
+      top: res.sourceBounds.top,
+    };
+  } finally {
+    res.imageData.dispose();
+  }
+}
+
+function isSameSelection(a, b) {
+  if (
+    a.width !== b.width ||
+    a.height !== b.height ||
+    a.left !== b.left ||
+    a.top !== b.top ||
+    a.data.length !== b.data.length
+  ) {
+    return false;
+  }
+  for (let i = 0; i < a.data.length; i++) {
+    if (a.data[i] !== b.data[i]) return false;
+  }
+  return true;
+}
+
+async function putSelectionFromCache(selection) {
+  const imageData = await imaging.createImageDataFromBuffer(selection.data, {
+    width: selection.width,
+    height: selection.height,
+    components: 1,
+    chunky: false,
+    colorSpace: "Grayscale",
+    colorProfile: "Gray Gamma 2.2",
+  });
+  try {
+    await imaging.putSelection({
+      documentID: app.activeDocument.id,
+      imageData,
+      replace: true,
+      targetBounds: { left: selection.left, top: selection.top },
+    });
+  } finally {
+    imageData.dispose();
   }
 }
 
@@ -2001,6 +2054,7 @@ async function makeMaskAndSnapshot3(imgName, bInpaintMask) {
       });
       await app.activeDocument.saveAs.png(entryMask, { compression: 5 }, true);
       imageMask = entryMask;
+      imageMaskVersion++;
       perfEnd(p2);
       // 3) Кроп
       const p3 = perfStart("Кроп");
@@ -2095,6 +2149,7 @@ async function exportSnapshotMask() {
       });
       await app.activeDocument.saveAs.png(entryMask, { compression: 5 }, true);
       imageMask = entryMask;
+      imageMaskVersion++;
       perfEnd(p2);
       // 6) Возвращаем в исходное состояние
       await action.batchPlay(
@@ -2438,9 +2493,8 @@ async function openImgInPSImgSrch(bytes, nameLayer) {
   );
   await action.batchPlay(commandSelectLayer, {});
 }
-// Открыть PNG и задублировать слой в исходный документ с коррекцией трансформации
-async function openImgInPS2(bytes, nameLayer, imgWidth, imgHeight) {
-  const file = await writeTempPng(bytes, nameLayer);
+// Вставить готовый PNG-файл в документ с коррекцией трансформации
+async function openImgInPS2(file, imgWidth, imgHeight) {
   const doc = app.activeDocument;
   const docPPI = app.activeDocument.resolution;
   const ppiFactor = docPPI / 72;
@@ -2498,6 +2552,7 @@ async function openImgInPS2(bytes, nameLayer, imgWidth, imgHeight) {
 
   const token = await fs.createSessionToken(file);
 
+  const pPlace = perfStart("placeEvent");
   const res = await action.batchPlay(
     [
       {
@@ -2529,7 +2584,8 @@ async function openImgInPS2(bytes, nameLayer, imgWidth, imgHeight) {
       modalBehavior: "execute",
     },
   );
-  setResizeDuringPlace(prevResizeDuringPlace);
+  perfEnd(pPlace);
+  await setResizeDuringPlace(prevResizeDuringPlace);
   console.log("[CMF2PS] placeEvent result", res);
 }
 
@@ -2540,7 +2596,11 @@ async function openImgInPS(bytes, nameLayer) {
     await app.open(file);
     return;
   }
+  await placeFileInPS(file);
+}
 
+// Вставить уже лежащий на диске файл в активный документ (без перегонки через base64)
+async function placeFileInPS(file) {
   const targetDoc = app.activeDocument;
   const token = await fs.createSessionToken(file);
   app.activeDocument = targetDoc;
@@ -2560,20 +2620,77 @@ async function openImgInPS(bytes, nameLayer) {
 
 ///////// Функции для превью:
 
+let previewFileCounter = 0;
+
 function addPreviewItem(filename, data, width, height) {
-  previewItems.push({ filename, data, width, height });
+  const item = { filename, data, width, height };
+  // PNG пишется во временную папку один раз при получении превью:
+  // при переключении остаётся только placeEvent, без base64 и записи файла.
+  // Имя уникальное, чтобы файлы разных превью не перезаписывали друг друга.
+  item.filePromise = writeTempPng(
+    base64ToUint8Array(data),
+    `cmf2ps_preview_${++previewFileCounter}.png`,
+  );
+  // Ошибка всё равно всплывёт при await в placePreviewItem.
+  item.filePromise.catch((e) =>
+    console.warn("[CMF2PS] preview temp file error:", e),
+  );
+  previewItems.push(item);
 
   if (selectedPreviewIndex === -1) {
     selectedPreviewIndex = 0;
   }
 
-  renderPreviewList();
+  // Добавляем только новую миниатюру, не перерисовывая весь список.
+  const index = previewItems.length - 1;
+  getPreviewLists().forEach((list) => {
+    list.appendChild(createPreviewElement(item, index));
+  });
 }
 
 function clearPreview() {
+  // Временные файлы больше не нужны (UXP всё равно чистит их в конце сессии).
+  previewItems.forEach((item) => {
+    item.filePromise?.then((file) => file.delete()).catch(() => {});
+  });
   previewItems = [];
   selectedPreviewIndex = -1;
   renderPreviewList();
+}
+
+// Переключение рамки без пересоздания миниатюр: полноразмерные data URI
+// заново не декодируются.
+function updatePreviewSelection() {
+  getPreviewLists().forEach((list) => {
+    Array.from(list.children).forEach((el, index) => {
+      if (index === selectedPreviewIndex) {
+        el.classList.add("selected");
+      } else {
+        el.classList.remove("selected");
+      }
+    });
+  });
+}
+
+function createPreviewElement(item, index) {
+  const wrap = document.createElement("div");
+  wrap.className =
+    "preview-item" + (index === selectedPreviewIndex ? " selected" : "");
+
+  const img = document.createElement("img");
+  img.className = "preview-thumb";
+  img.src = `data:image/png;base64,${item.data}`;
+
+  wrap.appendChild(img);
+
+  wrap.addEventListener("click", async () => {
+    selectedPreviewIndex = index;
+    console.log("selectedPreviewIndex", selectedPreviewIndex);
+    updatePreviewSelection();
+    await addPreviewLayer();
+  });
+
+  return wrap;
 }
 
 function getPreviewLists() {
@@ -2590,24 +2707,7 @@ function renderPreviewList() {
     list.innerHTML = "";
 
     previewItems.forEach((item, index) => {
-      const wrap = document.createElement("div");
-      wrap.className =
-        "preview-item" + (index === selectedPreviewIndex ? " selected" : "");
-
-      const img = document.createElement("img");
-      img.className = "preview-thumb";
-      img.src = `data:image/png;base64,${item.data}`;
-
-      wrap.appendChild(img);
-
-      wrap.addEventListener("click", async () => {
-        selectedPreviewIndex = index;
-        console.log("selectedPreviewIndex", selectedPreviewIndex);
-        await addPreviewLayer();
-        renderPreviewList();
-      });
-
-      list.appendChild(wrap);
+      list.appendChild(createPreviewElement(item, index));
     });
   });
 }
@@ -2817,7 +2917,7 @@ async function handleWsMessage(msg) {
         await addPreviewLayer();
       } else if (bAutoUpdatePreview == true) {
         selectedPreviewIndex = previewItems.length - 1;
-        renderPreviewList();
+        updatePreviewSelection();
         await addPreviewLayer();
       }
     }

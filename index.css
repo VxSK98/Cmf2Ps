@@ -339,7 +339,8 @@
     }
 
     .custom-select-btn {
-      width: 100%;
+      width: 110%;
+      border-radius: 4px;
       height: 28px;
       box-sizing: border-box;
       padding: 0 8px;
@@ -350,6 +351,7 @@
       align-items: center;
       justify-content: space-between;
       font-size: 12px;
+      font-weight: 600;
       line-height: 1;
       cursor: pointer;
     }
@@ -383,6 +385,8 @@
 
     .custom-select-menu {
       position: absolute;
+      width: 110%;
+      border-radius: 2px;
       top: calc(100% + 2px);
       left: 0;
       right: 0;

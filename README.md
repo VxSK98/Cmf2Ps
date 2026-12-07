@@ -37,7 +37,7 @@
 
 ## Требования к ComfyUI
 
-- Adobe Photoshop 23.0.0+
+- Adobe Photoshop 26.0.0+
 - Локально запущенный `ComfyUI`.
 - Установленное backend-расширение в папку `ComfyUI/custom_nodes/`.
 
